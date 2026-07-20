@@ -1,0 +1,11 @@
+---
+# ============================================================================
+# Playbook    : site.yml
+# Description : Deploy the complete Kubernetes Platform
+# ============================================================================
+- name: Install K3s Control Plane
+  ansible.builtin.import_playbook: install_k3s_server.yml
+- name: Install Worker Nodes
+  ansible.builtin.import_playbook: install_k3s_agent.yml
+- name: Verify Cluster
+  ansible.builtin.import_playbook: verify_cluster.yml

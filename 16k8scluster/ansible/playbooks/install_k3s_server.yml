@@ -1,0 +1,16 @@
+---
+# ============================================================================
+# Playbook    : install_k3s_server.yml
+# Description : Bootstrap the first K3s Control Plane node.
+# ============================================================================
+- name: Bootstrap K3s Control Plane
+  hosts: k3s_server
+  become: true
+  gather_facts: true
+  roles:
+    - role: common
+      tags:
+        - common
+    - role: k3s_server
+      tags:
+        - k3s_server

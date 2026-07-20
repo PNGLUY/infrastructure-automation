@@ -1,0 +1,17 @@
+---
+# ============================================================================
+# Playbook    : verify_cluster.yml
+# Description : Verify Kubernetes Cluster
+# ============================================================================
+- name: Verify Kubernetes Cluster
+  hosts: k3s_server
+  gather_facts: false
+  tasks:
+    - name: Get cluster nodes
+      ansible.builtin.command:
+        cmd: k3s kubectl get nodes -o wide
+      changed_when: false
+    - name: Get system pods
+      ansible.builtin.command:
+        cmd: k3s kubectl get pods -A
+      changed_when: false

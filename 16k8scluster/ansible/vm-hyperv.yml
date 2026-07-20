@@ -1,0 +1,197 @@
+---
+- name: "Giai đoạn 2: Tự động hóa hạ tầng Hyper-V cho K8s Lab"
+  hosts: windows
+  gather_facts: false
+
+  pre_tasks:
+  - name: "🔍 Kiểm tra điều kiện tiên quyết trên Windows Host"
+    ansible.windows.win_powershell:
+        script: |
+          # 1. Kiểm tra Execution Policy
+          $policy = Get-ExecutionPolicy
+          if ($policy -in @("Restricted", "Undefined")) {
+              Write-Error "LỖI: Execution Policy hiện tại là $policy. Vui lòng chạy 'Set-ExecutionPolicy RemoteSigned' trên Windows."
+          }
+
+          # 2. Kiểm tra quyền Hyper-V
+          $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole("Hyper-V Administrators")
+          $isLocalAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          
+          if (-not $isAdmin -and -not $isLocalAdmin) {
+              Write-Error "LỖI: Tài khoản kết nối không thuộc nhóm Hyper-V Administrators hoặc Administrators."
+          }
+  - name: "Đọc và nạp các biến cấu hình từ config.yml"
+    include_vars:
+      file: "../config/config.yml"
+      name: env_vars
+    delegate_to: localhost
+
+  tasks:
+    # -----------------------------------------------------------------
+    # TASK 1: KHỞI TẠO MẠNG INTERNAL SWITCH VÀ NAT TRÊN WINDOWS
+    # -----------------------------------------------------------------
+    - name: "Cấu hình Hyper-V Virtual Switch và Mạng NAT"
+      ansible.windows.win_powershell:
+        script: |
+          $SwitchName = "{{ env_vars.HYPER_V_SWITCH_NAME }}"
+          $SubnetNAT = "{{ env_vars.SUBNET_BASE }}.0/24"
+          $GatewayIP = "{{ env_vars.GATEWAY_IP }}"
+
+          # 1. Tạo Internal Switch nếu chưa tồn tại
+          $CheckSwitch = Get-VMSwitch -Name $SwitchName -ErrorAction SilentlyContinue
+          if (-not $CheckSwitch) {
+              New-VMSwitch -Name $SwitchName -SwitchType Internal | Out-Null
+              Write-Host "CHANGED: Đã tạo Internal Switch $SwitchName"
+          }
+
+          # 2. Gán IP Gateway cho Card mạng ảo vừa tạo trên Windows Host
+          $NetAdapter = Get-NetAdapter -Name "vEthernet ($SwitchName)"
+          $CheckIP = Get-NetIPAddress -InterfaceIndex $NetAdapter.InterfaceIndex -IPAddress $GatewayIP -ErrorAction SilentlyContinue
+          if (-not $CheckIP) {
+              New-NetIPAddress -IPAddress $GatewayIP -PrefixLength 24 -InterfaceIndex $NetAdapter.InterfaceIndex | Out-Null
+              Write-Host "CHANGED: Gán IP $GatewayIP làm Gateway cho Switch"
+          }
+
+          # 3. Cấu hình NAT để các VM đi được Internet qua Windows Host
+          $CheckNAT = Get-NetNat -Name "K8s-NAT-Network" -ErrorAction SilentlyContinue
+          if (-not $CheckNAT) {
+              New-NetNat -Name "K8s-NAT-Network" -InternalIPInterfaceAddressPrefix $SubnetNAT | Out-Null
+              Write-Host "CHANGED: Khởi tạo mạng NAT cho dải $SubnetNAT"
+          }
+
+# -----------------------------------------------------------------
+    # TASK 2: TẠO VM MASTER (VÒNG LẶP ĐỘNG)
+    # -----------------------------------------------------------------
+    - name: "Dựng các node K8s Master"
+      ansible.windows.win_powershell:
+        script: |
+          # Ép buộc script dừng lại ngay nếu gặp bất kỳ lỗi nào để dễ debug
+          $ErrorActionPreference = "Stop"
+
+          $Index = {{ item }}
+          $VMName = "{{ env_vars.MASTER_PREFIX }}$Index"
+          $WinImageDir = "{{ env_vars.WIN_IMAGE_DIR }}"          
+          $BaseVHDX = "$WinImageDir/{{ env_vars.BASE_IMAGE_NAME }}"
+
+          $VMPath = "{{ env_vars.WIN_VM_DIR }}"
+          $VMDiskPath = "{{ env_vars.WIN_VM_DISK_DIR }}"
+          $DiffVHDX = "$VMDiskPath/{{ env_vars.MASTER_PREFIX }}$Index.vhdx"
+          $SeedISO = "$WinImageDir/{{ env_vars.MASTER_PREFIX }}$Index-seed.iso"
+
+          if (Get-VM -Name $VMName -ErrorAction SilentlyContinue) {
+              Write-Host "SUCCESS: VM $VMName đã tồn tại."
+              exit
+          }
+
+          if (-not (Test-Path -Path $VMPath)) {
+              New-Item -ItemType Directory -Force -Path $VMPath | Out-Null
+          }
+          if (-not (Test-Path -Path $VMDiskPath)) {
+              New-Item -ItemType Directory -Force -Path $VMDiskPath | Out-Null
+          }
+
+          # 1. Tạo đĩa cứng vi sai 40GB
+          $DiskSizeBytes = [int64]{{ env_vars.MASTER_DISK_SIZE_GB | int }}GB
+          New-VHD -Path $DiffVHDX -ParentPath $BaseVHDX -Differencing -SizeBytes $DiskSizeBytes | Out-Null
+
+          # 2. Khởi tạo VM Gen 2 với RAM chuẩn tính bằng MB
+          $RAMBytes = [int64]{{ env_vars.MASTER_RAM }} * 1MB
+          New-VM -Name $VMName -Path $VMPath -MemoryStartupBytes $RAMBytes -Generation 2 -SwitchName "{{ env_vars.HYPER_V_SWITCH_NAME }}" | Out-Null          
+          
+          # 3. Cấu hình vCPU và tắt Dynamic Memory
+          Set-VM -Name $VMName -ProcessorCount {{ env_vars.MASTER_VCPU }}    
+          Set-VMMemory -VMName $VMName -DynamicMemoryEnabled $false   
+          
+          # 4. Gắn đĩa cứng và ổ DVD vào Controller SCSI (Bắt buộc cho Gen 2)
+          Add-VMHardDiskDrive -VMName $VMName -ControllerType SCSI -Path $DiffVHDX | Out-Null
+          Add-VMDvdDrive -VMName $VMName -Path $SeedISO | Out-Null
+          
+          # 5. Tắt Secure Boot để boot được Ubuntu Cloud Image
+          Set-VMFirmware -VMName $VMName -EnableSecureBoot Off | Out-Null
+          
+          # 6. Khởi chạy VM
+          Start-VM -Name $VMName
+          Write-Host "CHANGED: Khởi tạo và kích hoạt thành công $VMName"
+      loop: "{{ range(1, env_vars.MASTER_COUNT | int + 1) | list }}"
+
+    # -----------------------------------------------------------------
+    # TASK 3: TẠO VM WORKER (VÒNG LẶP ĐỘNG)
+    # -----------------------------------------------------------------
+    - name: "Dựng các node K8s Worker"
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = "Stop"
+
+          $Index = {{ item }}
+          $VMName = "{{ env_vars.WORKER_PREFIX }}$Index"
+          $WinImageDir = "{{ env_vars.WIN_IMAGE_DIR }}"
+          $BaseVHDX = "$WinImageDir/{{ env_vars.BASE_IMAGE_NAME }}"
+          
+          $VMPath = "{{ env_vars.WIN_VM_DIR }}"
+          $VMDiskPath = "{{ env_vars.WIN_VM_DISK_DIR }}"
+          $DiffVHDX = "$VMDiskPath/{{ env_vars.WORKER_PREFIX }}$Index.vhdx"
+          $SeedISO = "$WinImageDir/{{ env_vars.WORKER_PREFIX }}$Index-seed.iso"
+
+          if (Get-VM -Name $VMName -ErrorAction SilentlyContinue) {
+              Write-Host "SUCCESS: VM $VMName đã tồn tại."
+              exit
+          }
+
+          if (-not (Test-Path -Path $VMPath)) {
+              New-Item -ItemType Directory -Force -Path $VMPath | Out-Null
+          }
+          if (-not (Test-Path -Path $VMDiskPath)) {
+              New-Item -ItemType Directory -Force -Path $VMDiskPath | Out-Null
+          }
+
+          # 1. Tạo đĩa cứng vi sai 40GB
+          $DiskSizeBytes = [int64]{{ env_vars.WORKER_DISK_SIZE_GB | int }}GB
+          New-VHD -Path $DiffVHDX -ParentPath $BaseVHDX -Differencing -SizeBytes $DiskSizeBytes | Out-Null
+
+          # 2. Khởi tạo VM Gen 2
+          $RAMBytes = [int64]{{ env_vars.WORKER_RAM }} * 1MB
+          New-VM -Name $VMName -Path $VMPath -MemoryStartupBytes $RAMBytes -Generation 2 -SwitchName "{{ env_vars.HYPER_V_SWITCH_NAME }}" | Out-Null
+          
+          # 3. Cấu hình vCPU
+          Set-VM -Name $VMName -ProcessorCount {{ env_vars.WORKER_VCPU }}
+          Set-VMMemory -VMName $VMName -DynamicMemoryEnabled $false
+          
+          # 4. Gắn đĩa cứng và ổ DVD dạng SCSI
+          Add-VMHardDiskDrive -VMName $VMName -ControllerType SCSI -Path $DiffVHDX | Out-Null
+          Add-VMDvdDrive -VMName $VMName -Path $SeedISO | Out-Null
+          
+          # 5. Tắt Secure Boot
+          Set-VMFirmware -VMName $VMName -EnableSecureBoot Off | Out-Null
+          
+          # 6. Khởi chạy VM
+          Start-VM -Name $VMName
+          Write-Host "CHANGED: Khởi tạo và kích hoạt thành công $VMName"
+      loop: "{{ range(1, env_vars.WORKER_COUNT | int + 1) | list }}"
+
+    # -----------------------------------------------------------------
+    # TASK 4: TRẠM KIỂM SOÁT ĐỒNG BỘ SSH (ỦY QUYỀN CHO WSL2 LOCALHOST)
+    # -----------------------------------------------------------------
+    - name: "⏳ Đợi cổng SSH (22) mở trên các Node Master"
+      wait_for:
+        host: "{{ env_vars.SUBNET_BASE }}.{{ 10 + item | int - 1 }}"
+        port: 22
+        state: started
+        timeout: 300
+        delay: 10
+      loop: "{{ range(1, env_vars.MASTER_COUNT | int + 1) | list }}"
+      delegate_to: localhost
+
+    - name: "⏳ Đợi cổng SSH (22) mở trên các Node Worker"
+      wait_for:
+        host: "{{ env_vars.SUBNET_BASE }}.{{ 20 + item | int - 1 }}"
+        port: 22
+        state: started
+        timeout: 300
+        delay: 10
+      loop: "{{ range(1, env_vars.WORKER_COUNT | int + 1) | list }}"
+      delegate_to: localhost
+
+    - name: "🎯 Xác nhận hệ thống"
+      debug:
+        msg: "Tất cả các VM đã khởi tạo thành công trên Hyper-V và cổng SSH đã thông suốt. Sẵn sàng cài đặt K3s!"
+      delegate_to: localhost

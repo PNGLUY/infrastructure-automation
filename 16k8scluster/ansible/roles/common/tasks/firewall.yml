@@ -1,0 +1,10 @@
+---
+# ============================================================================
+# Role        : common
+# File        : tasks/firewall.yml
+# ============================================================================
+- name: "[common] Firewall configuration placeholder"
+  ansible.builtin.debug:
+    msg:
+      - "Firewall configuration will be implemented in a later lab."
+      - "Current lab uses Docker containers in an isolated environment."

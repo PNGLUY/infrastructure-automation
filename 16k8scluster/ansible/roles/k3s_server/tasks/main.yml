@@ -1,0 +1,26 @@
+---
+# ============================================================================
+# k3s_server Role Workflow
+# ============================================================================
+- name: "[k3s_server] Precheck"
+  ansible.builtin.import_tasks: precheck.yml
+- name: "[k3s_server] Prepare"
+  ansible.builtin.import_tasks: prepare.yml
+- name: "[k3s_server] Install"
+  ansible.builtin.import_tasks: install.yml
+- name: "[k3s_server] Configure"
+  ansible.builtin.import_tasks: configure.yml
+# ---------------------------------------------------------------------------
+# Validate chỉ chạy khi không ở check mode
+# ---------------------------------------------------------------------------
+- name: "[k3s_server] Validate"
+  ansible.builtin.import_tasks: validate.yml
+  when:
+    - not ansible_check_mode
+# ---------------------------------------------------------------------------
+# Verify cũng chỉ chạy khi không ở check mode
+# ---------------------------------------------------------------------------
+- name: "[k3s_server] Verify"
+  ansible.builtin.import_tasks: verify.yml
+  when:
+    - not ansible_check_mode

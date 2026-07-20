@@ -1,0 +1,102 @@
+- name: "Giai đoạn 3: Cấu hình K3s Cluster chuẩn Production"
+  hosts: k3s_cluster
+  gather_facts: no
+  connection: local
+  tasks:
+    - name: "Bước 3.1: Kiểm tra kết nối SSH tới các VM"
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: 22
+        state: started
+        delay: 5
+        timeout: 60
+
+- name: "Bước 3.2: Khởi tạo K3s Master"
+  hosts: k3s_master
+  become: yes
+  tasks:
+  # 1. Kiểm tra xem service k3s đã được đăng ký và đang chạy chưa
+    - name: Kiểm tra trạng thái service k3s
+      ansible.builtin.systemd:
+        name: k3s
+      register: k3s_service_status
+      ignore_errors: yes
+  # 2. Chỉ chạy lệnh cài đặt NẾU service k3s chưa hề tồn tại trên hệ thống
+    - name: Tải và cài đặt K3s trên Master Node
+      ansible.builtin.shell: |
+        curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 644
+      when: k3s_service_status.status is not defined
+  # 3. Nếu service đã có sẵn nhưng lỡ bị STOP, task này sẽ dựng nó dậy
+    - name: Đảm bảo service K3s luôn luôn được START và ENABLE
+      ansible.builtin.systemd:
+        name: k3s
+        state: started
+        enabled: yes
+  # 4. Kiểm tra kỹ hơn: Gọi lệnh kubectl để chắc chắn Master phản hồi OK
+    - name: Kiểm tra xem Cluster có phản hồi lệnh kubectl không
+      ansible.builtin.command: kubectl get nodes
+      register: kubectl_check
+      changed_when: false
+      retries: 5
+      delay: 5
+      until: kubectl_check.rc == 0
+
+    - name: Đọc Token bảo mật của Master
+      ansible.builtin.slurp:
+        src: /var/lib/rancher/k3s/server/node-token
+      register: master_token_encoded
+
+    - name: Lưu Token vào biến toàn cục cho các task sau
+      ansible.builtin.set_fact:
+        k3s_token: "{{ master_token_encoded['content'] | b64decode | trim }}"
+      delegate_to: localhost
+      delegate_facts: true
+
+- name: "Bước 3.3: Triển khai K3s Worker Nodes"
+  hosts: k3s_workers
+  become: yes
+  vars:
+    master_ip: "{{ hostvars[groups['k3s_master'][0]]['ansible_host'] }}"
+    k3s_token: "{{ hostvars['localhost']['k3s_token'] }}"
+  tasks:
+    # 1. Thu thập thông tin tất cả các dịch vụ đang có trên OS
+    - name: Thu thập dữ liệu các dịch vụ hệ thống
+      ansible.builtin.service_facts:
+
+    # 2. Chỉ cài đặt NẾU dịch vụ 'k3s-agent.service' KHÔNG nằm trong danh sách dịch vụ của OS
+    - name: Join Worker vào Cluster
+      ansible.builtin.shell: |
+        curl -sfL https://get.k3s.io | K3S_URL=https://{{ master_ip }}:6443 K3S_TOKEN={{ k3s_token }} sh -
+      when: "'k3s-agent.service' not in ansible_facts.services"
+
+    # 3. Đảm bảo service hoạt động ổn định
+    - name: Đảm bảo service k3s-agent chạy ổn định
+      ansible.builtin.systemd:
+        name: k3s-agent
+        state: started
+        enabled: yes
+
+- name: "Bước 3.4: Bàn giao cấu hình về WSL2"
+  hosts: k3s_master
+  become: yes
+  tasks:
+    - name: Đọc file cấu hình từ Master
+      ansible.builtin.slurp:
+        src: /etc/rancher/k3s/k3s.yaml
+      register: kubeconfig_encoded
+
+    - name: Tạo thư mục .kube trên WSL2
+      ansible.builtin.file:
+        path: ~/.kube
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+      become: no
+
+    - name: Ghi file cấu hình và cập nhật IP Master
+      ansible.builtin.copy:
+        content: "{{ kubeconfig_encoded['content'] | b64decode | regex_replace('127.0.0.1', ansible_host) }}"
+        dest: ~/.kube/config
+        mode: '0600'
+      delegate_to: localhost
+      become: no

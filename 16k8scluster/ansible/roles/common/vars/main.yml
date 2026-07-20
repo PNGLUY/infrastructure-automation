@@ -1,0 +1,8 @@
+---
+# ============================================================================
+# Role        : common
+# File        : vars/main.yml
+# Description : Internal constants.
+# ============================================================================
+common_supported_distribution: "Ubuntu"
+common_minimum_python_version: 3

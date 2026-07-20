@@ -1,0 +1,50 @@
+---
+# ============================================================================
+# Global configuration
+# ============================================================================
+
+# Lưu ý: Nếu trong ansible.cfg khai báo inventory = inventories/generated/hosts.ini
+# Asible sẽ tự động tìm group vars trong thư mục inventories/generated/group_vars/
+# Do đã tạo một thư mục group_vars trong root folder để dùng chung cho tất cả các inventory
+# nên cần phải symlink từ mỗi inventory folder vào thư mục này để Ansible có thể tìm thấy các group vars.
+cluster_name: "k3s-cluster"
+timezone: "Asia/Ho_Chi_Minh"
+ansible_python_interpreter: /usr/bin/python3
+# ============================================================================
+# K3s
+# ============================================================================
+k3s_channel: stable
+k3s_version: ""
+# ============================================================================
+# Default Packages
+# ============================================================================
+common_packages:
+  # Download
+  - curl
+  - wget
+  # Editors
+  - vim
+  - nano
+  # Version Control
+  - git
+  # Monitoring
+  - htop
+  # Networking
+  - net-tools
+  - iputils-ping
+  - dnsutils
+  # JSON Processor
+  - jq
+  # Shell
+  - bash-completion
+  # Certificates
+  - ca-certificates
+  # Python
+  - python3
+  - python3-pip
+  - python3-apt
+  # Firewall
+  - iptables
+  # Archive
+  - unzip
+  - tar

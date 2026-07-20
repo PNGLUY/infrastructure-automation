@@ -1,0 +1,65 @@
+---
+# ============================================================================
+# Role        : k3s_server
+# File        : tasks/prepare.yml
+# Description : Prepare the host before installing K3s.
+# ============================================================================
+# -----------------------------------------------------------------------------
+# Ensure configuration directory exists
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Create configuration directory"
+  ansible.builtin.file:
+    path: "{{ k3s_server_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+# -----------------------------------------------------------------------------
+# Ensure data directory exists
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Create data directory"
+  ansible.builtin.file:
+    path: "{{ k3s_server_data_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+# -----------------------------------------------------------------------------
+# Download installation script
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Download K3s installation script"
+  ansible.builtin.get_url:
+    url: "{{ k3s_server_install_script_url }}"
+    dest: "{{ k3s_server_install_script_path }}"
+    mode: "0755"
+    timeout: "{{ k3s_server_download_timeout }}"
+    force: "{{ k3s_server_download_force }}"
+  when: not ansible_check_mode
+# -----------------------------------------------------------------------------
+# Simulate download during check mode
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Skip download in check mode"
+  ansible.builtin.debug:
+    msg: "CHECK MODE: Installation script download skipped."
+  when: ansible_check_mode
+# -----------------------------------------------------------------------------
+# Verify installation script
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Check installation script"
+  ansible.builtin.stat:
+    path: "{{ k3s_server_install_script_path }}"
+  register: k3s_install_script
+# -----------------------------------------------------------------------------
+# Display preparation summary
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Display preparation summary"
+  ansible.builtin.debug:
+    msg:
+      - "=================================================="
+      - "K3S SERVER PREPARE"
+      - "=================================================="
+      - "Config Directory : {{ k3s_server_config_dir }}"
+      - "Data Directory   : {{ k3s_server_data_dir }}"
+      - "Install Script   : {{ k3s_server_install_script_path }}"
+      - "Script Exists    : {{ k3s_install_script.stat.exists }}"
+      - "=================================================="

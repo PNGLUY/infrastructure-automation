@@ -1,0 +1,89 @@
+---
+# ============================================================================
+# Role        : k3s_server
+# File        : tasks/precheck.yml
+# Description : Validate the target host before installing K3s Server.
+# ============================================================================
+# -----------------------------------------------------------------------------
+# Operating System
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Verify Ubuntu distribution"
+  ansible.builtin.assert:
+    that:
+      - ansible_distribution == "Ubuntu"
+    fail_msg: "This role only supports Ubuntu."
+    success_msg: "Ubuntu detected."
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Verify systemd is available"
+  ansible.builtin.assert:
+    that:
+      - ansible_service_mgr == "systemd"
+    fail_msg: "systemd is required by K3s."
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Verify CPU architecture"
+  ansible.builtin.assert:
+    that:
+      - ansible_architecture in ["x86_64", "aarch64"]
+    fail_msg: "Unsupported CPU architecture."
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Verify Python version"
+  ansible.builtin.assert:
+    that:
+      - ansible_python.version.major >= 3
+    fail_msg: "Python 3 is required."
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Verify minimum memory"
+  ansible.builtin.assert:
+    that:
+      - ansible_memtotal_mb >= 1024
+    fail_msg: "At least 1 GB RAM is required."
+    success_msg: "Memory requirement satisfied."
+# -----------------------------------------------------------------------------
+# Existing installation
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Check K3s binary"
+  ansible.builtin.stat:
+    path: "{{ k3s_server_binary_path }}"
+  register: k3s_binary
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Check K3s service unit"
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ k3s_server_service_unit }}"
+  register: k3s_service_unit
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Check kubeconfig"
+  ansible.builtin.stat:
+    path: "{{ k3s_server_kubeconfig }}"
+  register: k3s_kubeconfig
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Determine installation state"
+  ansible.builtin.set_fact:
+    k3s_server_installed: >-
+      {{
+        k3s_binary.stat.exists
+        and
+        k3s_service_unit.stat.exists
+        and
+        k3s_kubeconfig.stat.exists
+      }}
+# -----------------------------------------------------------------------------
+# Summary
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Display precheck summary"
+  ansible.builtin.debug:
+    msg:
+      - "=================================================="
+      - "K3S SERVER PRECHECK"
+      - "=================================================="
+      - "Hostname           : {{ inventory_hostname }}"
+      - "OS                 : {{ ansible_distribution }} {{ ansible_distribution_version }}"
+      - "Kernel             : {{ ansible_kernel }}"
+      - "Architecture       : {{ ansible_architecture }}"
+      - "CPU                : {{ ansible_processor_vcpus }}"
+      - "Memory (MB)        : {{ ansible_memtotal_mb }}"
+      - "Python             : {{ ansible_python_version }}"
+      - "Binary Exists      : {{ k3s_binary.stat.exists }}"
+      - "Service Unit       : {{ k3s_service_unit.stat.exists }}"
+      - "Kubeconfig         : {{ k3s_kubeconfig.stat.exists }}"
+      - "Already Installed  : {{ k3s_server_installed }}"
+      - "=================================================="

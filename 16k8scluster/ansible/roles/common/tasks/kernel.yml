@@ -1,0 +1,11 @@
+---
+# ============================================================================
+# Role        : common
+# File        : tasks/kernel.yml
+# ============================================================================
+
+- name: "[common] Kernel configuration placeholder"
+  ansible.builtin.debug:
+    msg:
+      - "Kernel configuration will be implemented in a later lab."
+      - "This placeholder keeps the workflow stable."

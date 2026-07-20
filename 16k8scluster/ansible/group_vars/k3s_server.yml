@@ -1,0 +1,14 @@
+---
+# ============================================================================
+# K3s Server configuration
+# ============================================================================
+k3s_server_extra_args:
+  - "--write-kubeconfig-mode=644"
+  - "--disable=traefik"
+  - "--disable=servicelb"
+k3s_server_install_environment:
+  INSTALL_K3S_CHANNEL: "{{ k3s_channel }}"
+  INSTALL_K3S_VERSION: "{{ k3s_version }}"
+  INSTALL_K3S_EXEC: >-
+    server
+    {{ k3s_server_extra_args | join(' ') }}

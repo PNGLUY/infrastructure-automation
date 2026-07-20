@@ -1,0 +1,8 @@
+---
+# ============================================================================
+# Role        : common
+# File        : defaults/main.yml
+# Description : Default variables for the common role.
+# ============================================================================
+common_packages: []
+common_timezone: "{{ timezone | default('Asia/Ho_Chi_Minh') }}"

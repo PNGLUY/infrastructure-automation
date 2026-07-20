@@ -1,0 +1,12 @@
+---
+# ============================================================================
+# Playbook    : install_k3s_agent.yml
+# Description : Join Worker Nodes
+# ============================================================================
+- name: Join Worker Nodes
+  hosts: k3s_agent
+  gather_facts: true
+  become: true
+  roles:
+    - role: common
+    - role: k3s_agent

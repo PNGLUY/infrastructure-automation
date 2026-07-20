@@ -1,0 +1,17 @@
+---
+# ============================================================================
+# Role        : common
+# File        : tasks/packages.yml
+# ============================================================================
+- name: "[common] Update apt cache"
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_os_family == "Debian"
+- name: "[common] Install required system packages"
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+  when:
+    - ansible_os_family == "Debian"
+    - common_packages | length > 0

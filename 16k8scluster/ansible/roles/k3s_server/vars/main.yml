@@ -1,0 +1,12 @@
+---
+# ============================================================================
+# Role        : k3s_server
+# File        : vars/main.yml
+# Description : Internal constants.
+# ============================================================================
+k3s_server_binary_path: /usr/local/bin/k3s
+k3s_server_service_name: k3s
+k3s_server_service_unit: k3s.service
+k3s_server_kubeconfig: /etc/rancher/k3s/k3s.yaml
+k3s_server_data_dir: /var/lib/rancher/k3s
+k3s_server_config_dir: /etc/rancher/k3s

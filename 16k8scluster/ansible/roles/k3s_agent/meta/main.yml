@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: DevOps Lab
+  description: Install and configure K3s Agent on target hosts.
+  company: PNLCORP
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - all
+dependencies: []

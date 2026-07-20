@@ -1,0 +1,11 @@
+---
+# ============================================================================
+# Role        : k3s_server
+# File        : handlers/main.yml
+# ============================================================================
+- name: Restart k3s server
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ k3s_server_service_name }}"
+    state: restarted
+    daemon_reload: true

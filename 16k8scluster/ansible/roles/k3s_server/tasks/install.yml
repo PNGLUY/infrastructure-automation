@@ -1,0 +1,73 @@
+---
+# ============================================================================
+# Role        : k3s_server
+# File        : tasks/install.yml
+# Description : Install K3s Server.
+# ============================================================================
+# -----------------------------------------------------------------------------
+# Skip installation if already installed
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Skip installation"
+  ansible.builtin.debug:
+    msg: "K3s Server is already installed. Installation skipped."
+  when:
+    - k3s_server_installed
+    - not k3s_server_force_reinstall
+# -----------------------------------------------------------------------------
+# Execute installer
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Run K3s installer"
+  become: true
+  ansible.builtin.command:
+    cmd: "{{ k3s_server_install_script_path }}"
+  environment: "{{ k3s_server_install_environment }}"
+  register: k3s_install_result
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - not k3s_server_installed or k3s_server_force_reinstall
+# -----------------------------------------------------------------------------
+# Simulate installation in check mode
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Skip installation in check mode"
+  ansible.builtin.debug:
+    msg: "CHECK MODE: K3s installation skipped."
+  when:
+    - ansible_check_mode
+    - not k3s_server_installed
+# -----------------------------------------------------------------------------
+# Wait until binary exists
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Wait for K3s binary"
+  ansible.builtin.stat:
+    path: "{{ k3s_server_binary_path }}"
+  register: k3s_binary_wait
+  until: k3s_binary_wait.stat.exists
+  retries: "{{ k3s_server_wait_retries }}"
+  delay: "{{ k3s_server_wait_delay }}"
+  when:
+    - not ansible_check_mode
+    - not k3s_server_installed or k3s_server_force_reinstall
+# -----------------------------------------------------------------------------
+# Remove installation script
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Remove installation script"
+  ansible.builtin.file:
+    path: "{{ k3s_server_install_script_path }}"
+    state: absent
+  when:
+    - not ansible_check_mode
+# -----------------------------------------------------------------------------
+# Display installation summary
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Display installation summary"
+  ansible.builtin.debug:
+    msg:
+      - "=================================================="
+      - "K3S SERVER INSTALL"
+      - "=================================================="
+      - "Already Installed : {{ k3s_server_installed }}"
+      - "Force Reinstall   : {{ k3s_server_force_reinstall }}"
+      - "Check Mode        : {{ ansible_check_mode }}"
+      - "Installer Ran     : {{ (not ansible_check_mode) and (not k3s_server_installed or k3s_server_force_reinstall) }}"
+      - "=================================================="

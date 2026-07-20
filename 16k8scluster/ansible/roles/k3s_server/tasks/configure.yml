@@ -1,0 +1,76 @@
+---
+# ============================================================================
+# Role        : k3s_server
+# File        : tasks/configure.yml
+# Description : Configure and start the K3s Server service.
+# ============================================================================
+# -----------------------------------------------------------------------------
+# Reload systemd daemon
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Reload systemd daemon"
+  become: true
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when:
+    - not ansible_check_mode
+    - not k3s_server_installed or k3s_server_force_reinstall
+# -----------------------------------------------------------------------------
+# Enable K3s service
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Enable K3s service"
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ k3s_server_service_name }}"
+    enabled: "{{ k3s_server_service_enabled }}"
+  when:
+    - not ansible_check_mode
+# -----------------------------------------------------------------------------
+# Start K3s service
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Start K3s service"
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ k3s_server_service_name }}"
+    state: started
+  when:
+    - not ansible_check_mode
+# -----------------------------------------------------------------------------
+# Wait until kubeconfig exists
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Wait for kubeconfig"
+  ansible.builtin.stat:
+    path: "{{ k3s_server_kubeconfig }}"
+  register: kubeconfig_wait
+  until: kubeconfig_wait.stat.exists
+  retries: "{{ k3s_server_wait_retries }}"
+  delay: "{{ k3s_server_wait_delay }}"
+  when:
+    - not ansible_check_mode
+# -----------------------------------------------------------------------------
+# Wait until Kubernetes API becomes available
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Wait for Kubernetes API"
+  become: true
+  ansible.builtin.command:
+    cmd: "{{ k3s_server_api_check_command }}"
+  register: kubectl_ready
+  changed_when: false
+  retries: "{{ k3s_server_wait_retries }}"
+  delay: "{{ k3s_server_wait_delay }}"
+  until: kubectl_ready.rc == 0
+  when:
+    - not ansible_check_mode
+# -----------------------------------------------------------------------------
+# Display configure summary
+# -----------------------------------------------------------------------------
+- name: "[k3s_server] Display configure summary"
+  ansible.builtin.debug:
+    msg:
+      - "=================================================="
+      - "K3S SERVER CONFIGURE"
+      - "=================================================="
+      - "Service Name  : {{ k3s_server_service_name }}"
+      - "Enabled       : {{ k3s_server_service_enabled }}"
+      - "Kubeconfig    : {{ k3s_server_kubeconfig }}"
+      - "API Ready     : {{ (kubectl_ready.rc == 0) if not ansible_check_mode else 'CHECK MODE' }}"
+      - "=================================================="

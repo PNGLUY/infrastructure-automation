@@ -1,0 +1,21 @@
+---
+# ============================================================================
+# Role        : common
+# File        : tasks/main.yml
+# ============================================================================
+- name: "[common] Install required packages"
+  ansible.builtin.import_tasks: packages.yml
+  tags:
+    - packages
+- name: "[common] Configure kernel"
+  ansible.builtin.import_tasks: kernel.yml
+  tags:
+    - kernel
+- name: "[common] Configure firewall"
+  ansible.builtin.import_tasks: firewall.yml
+  tags:
+    - firewall
+- name: "[common] Verify operating system"
+  ansible.builtin.import_tasks: verify.yml
+  tags:
+    - verify

@@ -1,0 +1,53 @@
+---
+# ============================================================================
+# Validate local installation
+# ============================================================================
+# ---------------------------------------------------------------------------
+# Binary
+# ---------------------------------------------------------------------------
+- name: "[k3s_server] Check binary"
+  ansible.builtin.stat:
+    path: "{{ k3s_server_binary_path }}"
+  register: k3s_binary
+- name: "[k3s_server] Validate binary"
+  ansible.builtin.assert:
+    that:
+      - k3s_binary.stat.exists
+    fail_msg: "K3s binary not found."
+    success_msg: "K3s binary detected."
+# ---------------------------------------------------------------------------
+# Service
+# ---------------------------------------------------------------------------
+- name: "[k3s_server] Gather service facts"
+  ansible.builtin.service_facts:
+- name: "[k3s_server] Validate service exists"
+  ansible.builtin.assert:
+    that:
+      - k3s_server_service_unit in ansible_facts.services
+    fail_msg: "K3s service not found."
+    success_msg: "K3s service detected."
+- name: "[k3s_server] Validate service running"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services[k3s_server_service_unit].state == "running"
+    fail_msg: "K3s service is not running."
+    success_msg: "K3s service is running."
+- name: "[k3s_server] Validate service enabled"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services[k3s_server_service_unit].status == "enabled"
+    fail_msg: "K3s service is not enabled."
+    success_msg: "K3s service is enabled."
+# ---------------------------------------------------------------------------
+# kubeconfig
+# ---------------------------------------------------------------------------
+- name: "[k3s_server] Check kubeconfig"
+  ansible.builtin.stat:
+    path: "{{ k3s_server_kubeconfig }}"
+  register: k3s_kubeconfig
+- name: "[k3s_server] Validate kubeconfig"
+  ansible.builtin.assert:
+    that:
+      - k3s_kubeconfig.stat.exists
+    fail_msg: "Kubeconfig not found."
+    success_msg: "Kubeconfig detected."

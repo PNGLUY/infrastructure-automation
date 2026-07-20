@@ -1,0 +1,27 @@
+---
+# ============================================================================
+# Role        : common
+# File        : tasks/verify.yml
+# ============================================================================
+- name: "[common] Verify supported distribution"
+  ansible.builtin.assert:
+    that:
+      - ansible_distribution == common_supported_distribution
+    fail_msg: "Only Ubuntu is supported."
+    success_msg: "Ubuntu detected."
+- name: "[common] Verify Python version"
+  ansible.builtin.assert:
+    that:
+      - ansible_python.version.major >= common_minimum_python_version
+    fail_msg: "Python 3 or newer is required."
+- name: "[common] Display operating system information"
+  ansible.builtin.debug:
+    msg:
+      - "Hostname      : {{ inventory_hostname }}"
+      - "Distribution  : {{ ansible_distribution }}"
+      - "Version       : {{ ansible_distribution_version }}"
+      - "Kernel        : {{ ansible_kernel }}"
+      - "Architecture  : {{ ansible_architecture }}"
+      - "CPU           : {{ ansible_processor_vcpus }}"
+      - "Memory (MB)   : {{ ansible_memtotal_mb }}"
+      - "Python        : {{ ansible_python_version }}"

@@ -1,0 +1,38 @@
+#cloud-config
+users:
+  - name: k3sadmin
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    lock_passwd: false
+    plain_text_passwd: 'admin'
+    ssh_authorized_keys:
+      - ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCpW6jcAgAlnjpa/FG84TSnXo52jfKioufAreJPJS3eGsUtsDku8rCWfZF4jjszqxCnisJJVJeq77tSkTjAMjbtcY5TKsQStcSMI78gjY0wZlVeW1q0UAewv22jJH2KT9Fw134scwiLNKpwHtG8fggMbHFKtutVWv5gj4wOOtsw7lgBIUW1cHWOrYL+T8NeZC5hpPiTunYWyG+GD1ADGeqQXxrg7uXk+KV5SM3zvo8fIVtwh9AL8YmJvHbFjLi895yHbRSJs7bZmnUWIJfeqAHOkYc4qdyQZfcUejfX7DrmTmiyyAzBxBa4ZCY2XKXxv23hSujGBllmP4HpJW3kmZ0adrXRl913sZuRyg7sWF2XXDaIft2kXsxCnJL3jEXCSVLi7F0d/nfcPNnUtCwSm+u2sOTUDjS1lGJWS4PRqbGYW04drQohR/0tAwnLVQ0S40zfgzl13X0Nf60mJzt97mE/K5hRzm/wCOFLDURpyP3IRtkTs9bitN11bsIOoZbROWONEKCh0YPa5aZAtjGv/w9nOZ0FGuaf6H8X8jo1AoQZ6eQ2W6bwPzrglHqgYt6ucDYEwACrh1CLLNqjbYH834U+G6qY1obutbIHtEoPM/IryoDCjLpMB6w5B2KaV+XhGCb/YkHApOONKDLcTtwZ8aZPTbFKJNuLbnbwFn0QvYLEaQ== <your-user>@PNL
+
+packages:
+  - qemu-guest-agent
+  - curl
+  - net-tools
+  - apt-transport-https
+  - ca-certificates
+
+# Ghi cấu hình mạng trực tiếp vào thư mục của Netplan
+write_files:
+  - path: /etc/netplan/50-cloud-init.yaml
+    defer: true
+    content: |
+      network:
+        version: 2
+        ethernets:
+          eth0:
+            dhcp4: false
+            addresses:
+              - 192.168.100.20/24
+            routes:
+              - to: default
+                via: 192.168.100.1
+            nameservers:
+              addresses: [8.8.8.8]
+
+runcmd:
+  - systemctl enable --now qemu-guest-agent
+  - netplan apply

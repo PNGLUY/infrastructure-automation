@@ -1,0 +1,37 @@
+# --- CẤU HÌNH PHIÊN BẢN UBUNTU CLOUD IMAGE ---
+# Các bản phổ biến: jammy (22.04 LTS), noble (24.04 LTS)
+UBUNTU_RELEASE: "noble"
+UBUNTU_VERSION: "24.04"
+IMAGE_URL: "https://cloud-images.ubuntu.com/releases/noble/release/ubuntu-24.04-server-cloudimg-amd64.img"
+BASE_IMAGE_NAME: "ubuntu-24.04-base.vhdx"
+
+# --- CẤU HÌNH THƯ MỤC TRÊN WINDOWS HOST ---
+# Lưu ý: Dùng đường dẫn Windows nhưng viết theo kiểu POSIX trong WSL2
+WIN_IMAGE_DIR: "D:/Hyper-V/Images"
+WIN_VM_DIR: "D:/Hyper-V/Machines/Virtual Machines"
+WIN_VM_DISK_DIR: "D:/Hyper-V/Hardisks"
+
+# --- CẤU HÌNH SỐ LƯỢNG & TÊN NODES (QUAN TRỌNG) ---
+MASTER_PREFIX: "master"
+MASTER_COUNT: "1"
+MASTER_RAM: "3072"
+MASTER_VCPU: "2"
+MASTER_DISK_SIZE_GB: "40"
+MASTER_START_IP: "10"
+
+WORKER_PREFIX: "worker"
+WORKER_COUNT: "2"
+WORKER_RAM: "2048"
+WORKER_VCPU: "2"
+WORKER_DISK_SIZE_GB: "40"
+WORKER_START_IP: "20"
+
+# --- CẤU HÌNH CỤM MẠNG (INTERNAL SWITCH + NAT) ---
+SUBNET_BASE: "192.168.100"
+GATEWAY_IP: "192.168.100.1"
+NETMASK: "24"
+DNS_SERVERS: "8.8.8.8"
+
+# --- CẤU HÌNH HYPER-V SWITCH ---
+# Tên của Hyper-V Virtual Switch (Internal) để kết nối các VM
+HYPER_V_SWITCH_NAME: "k8s-internal-switch"
